@@ -15,11 +15,7 @@ internal class WebApiConfig
 
     internal const string Account = "account";
 
-    internal const string Authorization = "toolkit";
-
     internal const string Basic = "selector";
-
-    internal const string DevTools = "data-tools";
 
     internal const string Questionnaire = "questionnaire";
 
@@ -35,9 +31,7 @@ internal class WebApiConfig
         SwaggerGroups =
         [
             new SwaggerGroupItem(Account, "账号服务"),
-            new SwaggerGroupItem(Authorization, "授权服务"),
             new SwaggerGroupItem(Basic, "基础服务"),
-            new SwaggerGroupItem(DevTools, "开发工具"),
             new SwaggerGroupItem(Questionnaire, "测试服务"),
             new SwaggerGroupItem(Setting, "设置服务")
         ]

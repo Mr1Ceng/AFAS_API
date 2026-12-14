@@ -1,4 +1,4 @@
-﻿using AFAS.Authorization;
+using AFAS.Authorization;
 using AFAS.Authorization.AuthInfos;
 using AFAS.Entity;
 using AFAS.Internals;
@@ -72,6 +72,7 @@ public class SpiralMazeService : UserTokenAuthorization, ISpiralMazeService
     /// <returns></returns>
     public async Task<int> SaveSpiralMazeAsync(SpiralMazeForm data)
     {
+        EnsureStaff();
         var spiralMaze = new BSpiralMaze();
         using (var context = new AfasContext())
         {
@@ -108,6 +109,7 @@ public class SpiralMazeService : UserTokenAuthorization, ISpiralMazeService
     /// <returns></returns>
     public async Task RemoveSpiralMazeAsync(int age)
     {
+        EnsureStaff();
         var spiralMaze = new BSpiralMaze();
         using (var context = new AfasContext())
         {

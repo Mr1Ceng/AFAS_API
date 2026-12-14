@@ -1,3 +1,4 @@
+using AFAS.Authorization;
 using AFAS.Authorization.Attributes;
 using AFAS.Entity;
 using Microsoft.AspNetCore.Mvc;
@@ -14,15 +15,45 @@ namespace AFAS.Controllers
     [Route("[controller]/[action]")]
     public class BasicController : ControllerBase
     {
+        private readonly IAuthInfo authInfo;
         private readonly ILogger<BasicController> _logger;
 
-        public BasicController(ILogger<BasicController> logger)
+        public BasicController(IAuthInfo authInfo, ILogger<BasicController> logger)
         {
+            this.authInfo = authInfo;
             _logger = logger;
         }
 
         /// <summary>
-        /// ��ȡ������׼�б�
+        /// 是否管理端用户（老师或开发者）
+        /// </summary>
+        private bool IsStaff => authInfo.UserIdentity.IsStaff || authInfo.UserIdentity.IsDeveloper;
+
+        /// <summary>
+        /// 当前登录用户编码
+        /// </summary>
+        private string CurrentUserId => authInfo.UserIdentity.UserId;
+
+        /// <summary>
+        /// 用户列表脱敏（P0-A9/A12）：学生只能拿到自己；任何角色都拿不到口令哈希
+        /// </summary>
+        /// <param name="users">用户列表</param>
+        /// <returns>脱敏后的用户列表</returns>
+        private List<BUser> Sanitize(List<BUser> users)
+        {
+            if (!IsStaff)
+            {
+                users = users.Where(x => x.UserId == CurrentUserId).ToList();
+            }
+            foreach (var user in users)
+            {
+                user.Password = "";
+            }
+            return users;
+        }
+
+        /// <summary>
+        /// 获取评估标准列表
         /// </summary>
         /// <returns></returns>
         [HttpPost]
@@ -37,7 +68,7 @@ namespace AFAS.Controllers
         }
 
         /// <summary>
-        /// ��ȡ�ֵ��б�
+        /// 获取字典列表
         /// </summary>
         /// <returns></returns>
         [HttpPost]
@@ -53,7 +84,7 @@ namespace AFAS.Controllers
 
 
         /// <summary>
-        /// ��ȡ�ֵ���Ϣ
+        /// 获取字典信息
         /// </summary>
         /// <returns></returns>
         [HttpPost("{dictionaryId}")]
@@ -62,13 +93,13 @@ namespace AFAS.Controllers
             var result = new List<BDictionaryItem>();
             using (var context = new AfasContext())
             {
-                result = await context.BDictionaryItems.Where(x=>x.DictionaryId == dictionaryId).ToListAsync();
+                result = await context.BDictionaryItems.Where(x => x.DictionaryId == dictionaryId).ToListAsync();
             }
             return new(result);
         }
 
         /// <summary>
-        /// ��ȡ�û��б�by��ɫ
+        /// 获取用户列表by角色
         /// </summary>
         /// <returns></returns>
         [HttpPost("{role}")]
@@ -79,12 +110,12 @@ namespace AFAS.Controllers
             {
                 result = await context.BUsers.Where(x => x.Role == role).ToListAsync();
             }
-            return new(result);
+            return new(Sanitize(result));
         }
 
 
         /// <summary>
-        /// ��ȡ�û��б�
+        /// 获取用户列表
         /// </summary>
         /// <returns></returns>
         [HttpPost]
@@ -95,7 +126,7 @@ namespace AFAS.Controllers
             {
                 result = await context.BUsers.ToListAsync();
             }
-            return new(result);
+            return new(Sanitize(result));
         }
     }
 }

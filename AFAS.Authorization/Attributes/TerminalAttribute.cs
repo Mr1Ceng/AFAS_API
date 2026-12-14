@@ -1,4 +1,4 @@
-﻿using AFAS.Authorization.Identifiers;
+using AFAS.Authorization.Identifiers;
 using AFAS.Authorization.Internals;
 using AFAS.Authorization.Models;
 using Microsoft.AspNetCore.Mvc.Authorization;
@@ -62,7 +62,7 @@ public class TerminalAttribute : ActionFilterAttribute, IAllowAnonymousFilter
             catch (Exception ex)
             {
                 identifier.RecordAPI(JsonConvert.SerializeObject(ex)); // 写API异常日志
-                BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "身份认证失败");
+                throw BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "身份认证失败");
             }
             identifier.RecordAPI(); // 写API访问日志
         }

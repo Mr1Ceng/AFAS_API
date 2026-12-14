@@ -1,5 +1,6 @@
 using AFAS.Authorization;
 using AFAS.Infrastructure;
+using AFAS.Service;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
 using Mr1Ceng.Util.Swagger;
@@ -29,6 +30,8 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
 
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 builder.Services.AddScoped<IAuthInfo, AuthInfo>();
+builder.Services.AddSingleton<ReportPdfQueue>();          //报告 PDF 生成队列
+builder.Services.AddHostedService<ReportPdfWorker>();     //后台 STA 线程消费队列
 WebApiBuilderHelper.RegistBusinessInterface(builder.Services, WebApiConfig.BusinessAssemblyNames);
 
 #endregion

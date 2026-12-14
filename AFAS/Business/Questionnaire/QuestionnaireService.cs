@@ -29,11 +29,59 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <summary>
     /// 构造函数
     /// </summary>
-    /// <param name=""></param>
-    public QuestionnaireService(IAuthInfo authInfo) : base(authInfo)
+    /// <param name="authInfo">当前登录身份</param>
+    /// <param name="reportPdfQueue">报告 PDF 生成队列</param>
+    public QuestionnaireService(IAuthInfo authInfo, ReportPdfQueue reportPdfQueue) : base(authInfo)
     {
+        this.reportPdfQueue = reportPdfQueue;
     }
 
+    /// <summary>
+    /// 报告 PDF 生成队列（P1-1.7）
+    /// </summary>
+    private readonly ReportPdfQueue reportPdfQueue;
+
+    #region 权限与数据范围
+
+    /// <summary>
+    /// 解析答卷归属用户（P0-A5）：非管理端只能给自己作答，管理端可代学生作答
+    /// </summary>
+    private string ResolveAnswerUserId(string requestedUserId)
+    {
+        if (!isStaffUser)
+        {
+            return userIdentity.UserId;
+        }
+        var target = GetString.FromObject(requestedUserId, 32);
+        if (target == "" || target == userIdentity.UserId)
+        {
+            return userIdentity.UserId;
+        }
+        var targetUser = UserIdentityHelper.GetUserByUserId(target, false);
+        if (targetUser.UserId == "")
+        {
+            throw MessageException.Get(MethodBase.GetCurrentMethod(), "目标用户不存在");
+        }
+        if (targetUser.Role != RoleEnum.STUDENT.ToString())
+        {
+            throw MessageException.Get(MethodBase.GetCurrentMethod(), "只能代学生作答");
+        }
+        return targetUser.UserId;
+    }
+
+    /// <summary>
+    /// 校验答卷归属（P0-A5/A6）：非管理端不能读写他人的答卷
+    /// </summary>
+    private void EnsureAnswerAccess(BAnswer answer)
+    {
+        if (answer == null || answer.AnswerId == "")
+        {
+            return;
+        }
+        EnsureSelfOrStaff(answer.UserId);
+    }
+
+    #endregion
     #region Questionnaire
 
     /// <summary>
@@ -107,6 +155,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionnaireAsync(QuestionnaireForm data)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         var questionnarie = new BQuestionnaire();
         using (var context = new AfasContext())
         {
@@ -142,6 +191,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task RemoveQuestionnaireAsync(string questionnaireId)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         var questionnarie = new BQuestionnaire();
         using (var context = new AfasContext())
         {
@@ -362,6 +412,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionS1Async(QuestionS1Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -388,6 +439,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionS2Async(QuestionS2Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -414,6 +466,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionS3Async(QuestionS3Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -443,6 +496,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionS4Async(QuestionS4Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -469,6 +523,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionS5Async(QuestionS5Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -495,6 +550,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionT1Async(QuestionT1Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -527,6 +583,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionT2Async(QuestionT2Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -559,6 +616,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task<string> SaveQuestionT3Async(QuestionT3Model question)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         using (var context = new AfasContext())
         {
             if (question.QuestionInfo.QuestionId == "")
@@ -586,6 +644,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public void SaveQuestionAudio(string questionId, IFormFileCollection files)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         string directoryPath = Path.Combine("../AFAS.Static/Audios/", questionId);
         Directory.CreateDirectory(directoryPath);
         for (int i = 0; i < files.Count; i++)
@@ -607,6 +666,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public async Task RemoveQuestionAsync(string questionId)
     {
+        EnsureStaff("只有管理端可以维护试卷与题目");
         var question = new BQuestion();
         using (var context = new AfasContext())
         {
@@ -664,6 +724,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
             {
                 return answer;
             }
+            EnsureAnswerAccess(bAnswer);
+
             answer.AnswerId = bAnswer.AnswerId;
             answer.QuestionnaireId = bAnswer.QuestionnaireId;
             answer.UserId = bAnswer.UserId;
@@ -710,6 +772,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerS1Async(AnswerS1Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -727,11 +790,18 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：标准分由服务端计算，忽略客户端上传值
+                var scoredS1 = ScoringService.ScoreS1(data.answerList);
+                var originScore = scoredS1.OriginScore;
+                var standardScore = scoredS1.StandardScore;
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerS1s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -740,8 +810,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                     {
                         AnswerId = answerBasic.AnswerId,
                         QuestionId = question.QuestionId,
-                        OriginScore = data.OriginScore,
-                        StandardScore = data.StandardScore,
+                        OriginScore = originScore,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerS1s.Add(answer);
@@ -755,8 +825,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 }
                 else
                 {
-                    answer.OriginScore = data.OriginScore;
-                    answer.StandardScore = data.StandardScore;
+                    answer.OriginScore = originScore;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerS1s.Update(answer);
                     context.BAnswerS1As.UpdateRange(data.answerList.Select(x => new BAnswerS1A()
@@ -787,6 +857,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerS2Async(AnswerS2Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -804,11 +875,20 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：按题库正确标记重新判定划消结果，标准分由服务端计算
+                var scoredS2 = ScoringService.ScoreS2(question.QuestionId, data.answerList, data.TimeConsume);
+                var markNumber = scoredS2.Mark;
+                var errorNumber = scoredS2.Error;
+                var errorRate = scoredS2.ErrorRate;
+                var standardScore = scoredS2.Score;
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerS2s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -818,10 +898,10 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = answerBasic.AnswerId,
                         QuestionId = question.QuestionId,
                         TimeConsume = data.TimeConsume,
-                        MarkNumber = data.MarkNumber,
-                        ErrorNumber = data.ErrorNumber,
-                        ErrorRate = data.ErrorRate,
-                        StandardScore = data.StandardScore,
+                        MarkNumber = markNumber,
+                        ErrorNumber = errorNumber,
+                        ErrorRate = errorRate,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerS2s.Add(answer);
@@ -837,10 +917,10 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 else
                 {
                     answer.TimeConsume = data.TimeConsume;
-                    answer.MarkNumber = data.MarkNumber;
-                    answer.ErrorNumber = data.ErrorNumber;
-                    answer.ErrorRate = data.ErrorRate;
-                    answer.StandardScore = data.StandardScore;
+                    answer.MarkNumber = markNumber;
+                    answer.ErrorNumber = errorNumber;
+                    answer.ErrorRate = errorRate;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerS2s.Update(answer);
                     context.BAnswerS2As.UpdateRange(data.answerList.Select(x => new BAnswerS2A()
@@ -872,6 +952,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerS3Async(AnswerS3Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -889,11 +970,19 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：按题库目标值重新判定填值结果，标准分由服务端计算
+                var scoredS3 = ScoringService.ScoreS3(question.QuestionId, data.answerList);
+                var rightNumber = scoredS3.Right;
+                var errorNumber = scoredS3.Error;
+                var standardScore = scoredS3.Score;
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerS3s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -903,9 +992,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = answerBasic.AnswerId,
                         QuestionId = question.QuestionId,
                         TimeConsume = data.TimeConsume,
-                        RightNumber = data.RightNumber,
-                        ErrorNumber = data.ErrorNumber,
-                        StandardScore = data.StandardScore,
+                        RightNumber = rightNumber,
+                        ErrorNumber = errorNumber,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerS3s.Add(answer);
@@ -921,9 +1010,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 else
                 {
                     answer.TimeConsume = data.TimeConsume;
-                    answer.RightNumber = data.RightNumber;
-                    answer.ErrorNumber = data.ErrorNumber;
-                    answer.StandardScore = data.StandardScore;
+                    answer.RightNumber = rightNumber;
+                    answer.ErrorNumber = errorNumber;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerS3s.Update(answer);
                     context.BAnswerS3As.UpdateRange(data.answerList.Select(x => new BAnswerS3A()
@@ -955,6 +1044,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerS4Async(AnswerS4Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -972,11 +1062,16 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：标准分由服务端计算，忽略客户端上传值
+                var standardScore = ScoringService.ScoreS4(data.CrossNumber);
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerS4s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -989,7 +1084,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         QuestionImage = data.QuestionImage,
                         AnswerImage = data.AnswerImage,
                         CrossNumber = data.CrossNumber,
-                        StandardScore = data.StandardScore,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerS4s.Add(answer);
@@ -1000,7 +1095,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                     answer.QuestionImage = data.QuestionImage;
                     answer.AnswerImage = data.AnswerImage;
                     answer.CrossNumber = data.CrossNumber;
-                    answer.StandardScore = data.StandardScore;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerS4s.Update(answer);
                 }
@@ -1024,6 +1119,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerS5Async(AnswerS5Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -1041,11 +1137,16 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：标准分由服务端计算（图形数/错误数仍为测评老师录入的观测值）
+                var standardScore = ScoringService.ScoreS5(data.ShapeNumber, data.ErrorNumber, data.TimeConsume);
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerS5s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -1059,7 +1160,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerImage = data.AnswerImage,
                         ShapeNumber = data.ShapeNumber,
                         ErrorNumber = data.ErrorNumber,
-                        StandardScore = data.StandardScore,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerS5s.Add(answer);
@@ -1071,7 +1172,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                     answer.AnswerImage = data.AnswerImage;
                     answer.ShapeNumber = data.ShapeNumber;
                     answer.ErrorNumber = data.ErrorNumber;
-                    answer.StandardScore = data.StandardScore;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerS5s.Update(answer);
                 }
@@ -1095,6 +1196,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerT1Async(AnswerT1Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -1112,11 +1214,18 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：按题库标准答案重算偏差与语义错误，标准分由服务端计算
+                var scoredT1 = ScoringService.ScoreT1(question.QuestionId, data.answerList, data.Number1, data.Number2, data.Number3);
+                var errorNumber = scoredT1.Error;
+                var standardScore = scoredT1.Score;
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerT1s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -1128,8 +1237,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         Number1 = data.Number1,
                         Number2 = data.Number2,
                         Number3 = data.Number3,
-                        ErrorNumber = data.ErrorNumber,
-                        StandardScore = data.StandardScore,
+                        ErrorNumber = errorNumber,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerT1s.Add(answer);
@@ -1146,8 +1255,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                     answer.Number1 = data.Number1;
                     answer.Number2 = data.Number2;
                     answer.Number3 = data.Number3;
-                    answer.ErrorNumber = data.ErrorNumber;
-                    answer.StandardScore = data.StandardScore;
+                    answer.ErrorNumber = errorNumber;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerT1s.Update(answer);
                     context.BAnswerT1As.UpdateRange(data.answerList.Select(x => new BAnswerT1A()
@@ -1178,6 +1287,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerT2Async(AnswerT2Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -1195,11 +1305,19 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：按题库正确选项重算命中数，标准分由服务端计算
+                var scoredT2 = ScoringService.ScoreT2(question.QuestionId, data.answerList);
+                var number1 = scoredT2.DiffRight;
+                var number2 = scoredT2.SameRight;
+                var standardScore = scoredT2.Score;
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerT2s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -1208,9 +1326,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                     {
                         AnswerId = answerBasic.AnswerId,
                         QuestionId = question.QuestionId,
-                        Number1 = data.Number1,
-                        Number2 = data.Number2,
-                        StandardScore = data.StandardScore,
+                        Number1 = number1,
+                        Number2 = number2,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerT2s.Add(answer);
@@ -1224,9 +1342,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 }
                 else
                 {
-                    answer.Number1 = data.Number1;
-                    answer.Number2 = data.Number2;
-                    answer.StandardScore = data.StandardScore;
+                    answer.Number1 = number1;
+                    answer.Number2 = number2;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerT2s.Update(answer);
                     context.BAnswerT2As.UpdateRange(data.answerList.Select(x => new BAnswerT2A()
@@ -1257,6 +1375,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveAnswerT3Async(AnswerT3Model data, string userId)
     {
         var answerBasic = new BAnswer();
+        var answerUserId = ResolveAnswerUserId(userId);
         try
         {
             using (var context = new AfasContext())
@@ -1274,11 +1393,16 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         AnswerId = NewKey.NewAnswerId(DateHelper.GetDayString()),
                         QuestionnaireId = question.QuestionnaireId,
                         QuestionnaireDate = DateHelper.GetDayString(),
-                        UserId = userId,
+                        UserId = answerUserId,
                         Status = DataStatus.DRAFT.ToString(),
                     };
                     context.BAnswers.Add(answerBasic);
                 }
+
+                //P0-B1：标准分由服务端计算，忽略客户端上传值
+                var standardScore = ScoringService.ScoreT3(data.Level1, data.Level2);
+
+                EnsureAnswerAccess(answerBasic);
 
                 var answer = await context.BAnswerT3s.FirstOrDefaultAsync(b => b.AnswerId == answerBasic.AnswerId && b.QuestionId == data.QuestionId);
                 if (answer == null)
@@ -1289,7 +1413,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                         QuestionId = question.QuestionId,
                         Level1 = data.Level1,
                         Level2 = data.Level2,
-                        StandardScore = data.StandardScore,
+                        StandardScore = standardScore,
                         Remark = data.Remark,
                     };
                     context.BAnswerT3s.Add(answer);
@@ -1307,7 +1431,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 {
                     answer.Level1 = data.Level1;
                     answer.Level2 = data.Level2;
-                    answer.StandardScore = data.StandardScore;
+                    answer.StandardScore = standardScore;
                     answer.Remark = data.Remark;
                     context.BAnswerT3s.Update(answer);
                     context.BAnswerT3As.UpdateRange(data.answerList.Select(x => new BAnswerT3A()
@@ -1464,6 +1588,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     public async Task<string> SaveTestResultAsync(AnswerForm data)
     {
         var answerBasic = new BAnswer();
+        //P0-B2：结论与作答汇总在保存阶段生成，供写库与报告模板共用
+        AnswerModel answerModel = null!;
+        ScoringService.ResultConclusion conclusion = null!;
         try
         {
             #region 保存结果
@@ -1477,20 +1604,43 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 }
                 answerBasic.AnswerId = GetString.FromObject(data.AnswerId, 25);
                 answerBasic.QuestionnaireId = GetString.FromObject(data.QuestionnaireId, 6);
-                answerBasic.UserId = GetString.FromObject(data.UserId, 32);
+                //P0-A6：答卷归属以 Token 与已存在的答卷记录为准，不采信请求体
+                answerBasic.UserId = answerBasic.UserId == ""
+                    ? ResolveAnswerUserId(data.UserId)
+                    : answerBasic.UserId;
+                EnsureAnswerAccess(answerBasic);
                 answerBasic.QuestionnaireDate = GetString.FromObject(data.QuestionnaireDate, 10);
-                answerBasic.TeacherId = GetString.FromObject(data.TeacherId, 32);
+                //P0-A6：只有管理端可以指定测评老师
+                if (isStaffUser)
+                {
+                    answerBasic.TeacherId = GetString.FromObject(data.TeacherId, 32);
+                }
                 answerBasic.Status = DataStatus.ACTIVE.ToString();
                 answerBasic.RadarImage = GetString.FromObject(data.RadarImage);
                 answerBasic.Simage = GetString.FromObject(data.SImage);
-                answerBasic.Sresult = GetString.FromObject(data.SResult, 500);
                 answerBasic.Timage = GetString.FromObject(data.TImage);
-                answerBasic.Tresult = GetString.FromObject(data.TResult, 500);
-                answerBasic.Weak = GetString.FromObject(data.Weak, 50);
-                answerBasic.Advantage = GetString.FromObject(data.Advantage, 50);
+
+                //P0-B2：结论由服务端按常模重算，忽略客户端上传的 SResult/TResult/Weak/Advantage
+                var levelCode = GetString.FromObject(data.LevelCode, 50);
+                if (levelCode == "")
+                {
+                    throw MessageException.Get(MethodBase.GetCurrentMethod(), "请先选择评测等级");
+                }
+                var evaluationStandard = await context.BEvaluationStandards.FirstOrDefaultAsync(x => x.LevelCode == levelCode);
+                if (evaluationStandard == null)
+                {
+                    throw MessageException.Get(MethodBase.GetCurrentMethod(), "评测等级不存在，请重新选择");
+                }
+                answerModel = await GetAnswerListAsync(answerBasic.AnswerId);
+                conclusion = ScoringService.BuildConclusion(answerModel.answerList, evaluationStandard);
+
+                answerBasic.Sresult = GetString.FromObject(conclusion.SResult, 500);
+                answerBasic.Tresult = GetString.FromObject(conclusion.TResult, 500);
+                answerBasic.Weak = GetString.FromObject(conclusion.Weak, 50);
+                answerBasic.Advantage = GetString.FromObject(conclusion.Advantage, 50);
                 answerBasic.Remark = GetString.FromObject(data.Remark);
                 answerBasic.SuggestedCourse = GetString.FromObject(data.SuggestedCourse, 50);
-                answerBasic.LevelCode = GetString.FromObject(data.LevelCode, 50);
+                answerBasic.LevelCode = levelCode;
                 context.BAnswers.Update(answerBasic);
                 await context.SaveChangesAsync();
             }
@@ -1499,20 +1649,20 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
 
             #region 导出报告文件
 
-            string templatePath = "../AFAS.Static/Template/ELA学习能力测评报告模板.docx"; // 模板文件路径
-            string outputPath = $"../AFAS.Static/PDFs/{answerBasic.AnswerId}/";
+            string templatePath = ReportFileHelper.TemplatePath; // 模板文件路径
+            string outputPath = ReportFileHelper.EnsureAnswerDirectory(answerBasic.AnswerId); // P0-A10：报告不再放进匿名的 /Static
             if (!Directory.Exists(outputPath))
             {
                 Directory.CreateDirectory(outputPath);
             }
-            string fileName = Path.Combine(outputPath, "ELA学习能力测评报告.docx");// 导出的文件路径
+            string fileName = Path.Combine(outputPath, ReportFileHelper.DocxName);// 导出的文件路径
             if (!Path.Exists(fileName))
             {
                 using (FileStream fs = File.Create(fileName))
                 {
                 }
             }
-            string pdfFileName = Path.Combine(outputPath, "ELA学习能力测评报告.pdf");// 导出的文件路径
+            string pdfFileName = Path.Combine(outputPath, ReportFileHelper.PdfName);// 导出的文件路径
             if (!Path.Exists(pdfFileName))
             {
                 using (FileStream fs = File.Create(pdfFileName))
@@ -1534,16 +1684,11 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 var student = UserIdentityHelper.GetUserByUserId(answerBasic.UserId, false);
                 var teacher = UserIdentityHelper.GetUserByUserId(answerBasic.TeacherId, false);
                 var suggestedCourse = DictionaryHelper.GetDictionaryItemName("SuggestedCourse", answerBasic.SuggestedCourse);
-                var evaluationStandard = new BEvaluationStandard() { };
-                using (var context = new AfasContext())
-                {
-                    evaluationStandard = await context.BEvaluationStandards.SingleAsync(x => x.LevelCode == answerBasic.LevelCode);
-                }
-                var answerModel = await GetAnswerListAsync(answerBasic.AnswerId);
-                var spassList = answerModel.answerList.FindAll(x => x.QuestionCode.StartsWith("S") && x.StandardScore >= GetInt.FromObject(GetObject.FromProperty(evaluationStandard, x.QuestionCode))).Select(x => EnumHelper<QuestionCodeEnum>.GetDescription(x.QuestionCode));
-                var sfailList = answerModel.answerList.FindAll(x => x.QuestionCode.StartsWith("S") && x.StandardScore < GetInt.FromObject(GetObject.FromProperty(evaluationStandard, x.QuestionCode))).Select(x => EnumHelper<QuestionCodeEnum>.GetDescription(x.QuestionCode));
-                var tpassList = answerModel.answerList.FindAll(x => x.QuestionCode.StartsWith("T") && x.StandardScore >= GetInt.FromObject(GetObject.FromProperty(evaluationStandard, x.QuestionCode))).Select(x => EnumHelper<QuestionCodeEnum>.GetDescription(x.QuestionCode));
-                var tfailList = answerModel.answerList.FindAll(x => x.QuestionCode.StartsWith("T") && x.StandardScore < GetInt.FromObject(GetObject.FromProperty(evaluationStandard, x.QuestionCode))).Select(x => EnumHelper<QuestionCodeEnum>.GetDescription(x.QuestionCode));
+                //P0-B2：报告的达标/未达标列表与结论同源，均来自服务端重算结果
+                var spassList = conclusion.SPass;
+                var sfailList = conclusion.SFail;
+                var tpassList = conclusion.TPass;
+                var tfailList = conclusion.TFail;
                 // 遍历所有段落和替换标记
                 foreach (var text in body.Descendants<Text>())
                 {
@@ -1680,7 +1825,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 }
             }
 
-            FileHelper.Word2Pdf(outputPath, "ELA学习能力测评报告.docx", outputPath, "ELA学习能力测评报告.pdf");
+            //P1-1.7：Word 转 PDF 移到后台 STA 队列，请求线程不再被 Office COM 阻塞
+            _ = reportPdfQueue.Enqueue(answerBasic.AnswerId);
 
 
             #endregion
@@ -1801,44 +1947,101 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
             if (valid)
             {
                 #region 执行导入操作
-                var answerList = new List<BAnswer>();
-                var answerS1List = new List<BAnswerS1>();
-                var answerS2List = new List<BAnswerS2>();
-                var answerS3List = new List<BAnswerS3>();
-                var answerS4List = new List<BAnswerS4>();
-                var answerS5List = new List<BAnswerS5>();
-                var answerT1List = new List<BAnswerT1>();
-                var answerT2List = new List<BAnswerT2>();
-                var answerT3List = new List<BAnswerT3>();
 
-                foreach (var item in testResultList)
+                result.Success = true;
+                result.SuccessCount = testResultList.Count;
+                result.Data = testResultList;
+
+                //P1-1.10：答案、学生与导入记录在同一个事务内提交，避免"答案已入库但批次记录失败"
+                var answerImport = new RAnswerImport
                 {
-                    answerList.Add(new BAnswer()
-                    {
-                        AnswerId = item.AnswerId,
-                        QuestionnaireDate = item.QuestionnaireDate,
-                        QuestionnaireId = item.QuestionnaireId,
-                        UserId = item.UserId,
-                        LevelCode = item.LevelCode,
-                        SuggestedCourse = item.SuggestedCourse,
-                        Status = item.Status,
-                        TeacherId = item.TeacherId
-                    });
-                    var s1 = item.answerList.Find(x => x.QuestionCode == "S1"); if (s1 != null) answerS1List.Add(new BAnswerS1() { AnswerId = item.AnswerId, StandardScore = s1.StandardScore, Remark = s1.Remark });
-                    var s2 = item.answerList.Find(x => x.QuestionCode == "S2"); if (s2 != null) answerS2List.Add(new BAnswerS2() { AnswerId = item.AnswerId, StandardScore = s2.StandardScore, Remark = s2.Remark });
-                    var s3 = item.answerList.Find(x => x.QuestionCode == "S3"); if (s3 != null) answerS3List.Add(new BAnswerS3() { AnswerId = item.AnswerId, StandardScore = s3.StandardScore, Remark = s3.Remark });
-                    var s4 = item.answerList.Find(x => x.QuestionCode == "S4"); if (s4 != null) answerS4List.Add(new BAnswerS4() { AnswerId = item.AnswerId, StandardScore = s4.StandardScore, Remark = s4.Remark });
-                    var s5 = item.answerList.Find(x => x.QuestionCode == "S5"); if (s5 != null) answerS5List.Add(new BAnswerS5() { AnswerId = item.AnswerId, StandardScore = s5.StandardScore, Remark = s5.Remark });
-                    var t1 = item.answerList.Find(x => x.QuestionCode == "T1"); if (t1 != null) answerT1List.Add(new BAnswerT1() { AnswerId = item.AnswerId, StandardScore = t1.StandardScore, Remark = t1.Remark });
-                    var t2 = item.answerList.Find(x => x.QuestionCode == "T2"); if (t2 != null) answerT2List.Add(new BAnswerT2() { AnswerId = item.AnswerId, StandardScore = t2.StandardScore, Remark = t2.Remark });
-                    var t3 = item.answerList.Find(x => x.QuestionCode == "T3"); if (t3 != null) answerT3List.Add(new BAnswerT3() { AnswerId = item.AnswerId, StandardScore = t3.StandardScore, Remark = t3.Remark });
-                }
+                    ImportId = NewCode.Ul25Key,
+                    ImportStamp = DateHelper.GetDateString(),
+                    ImportResult = JsonConvert.SerializeObject(result),
+                    IsSuccess = true,
+                    UserId = userIdentity.UserId,
+                };
+                var answerImportDetail = testResultList.Select(x => new RAnswerImportDetail
+                {
+                    ImportId = answerImport.ImportId,
+                    AnswerId = x.AnswerId
+                }).ToList();
+
                 using (var context = new AfasContext())
                 {
                     using (var transaction = context.Database.BeginTransaction())
                     {
                         try
                         {
+                            //P1-1.10：按「问卷 + 题型」回填 QuestionId，导入数据才能落到题目级
+                            var questionMap = context.BQuestions
+                                .Select(x => new { x.QuestionnaireId, x.QuestionCode, x.QuestionId })
+                                .ToList();
+                            string QuestionIdOf(string questionnaireId, string questionCode)
+                                => questionMap.FirstOrDefault(x => x.QuestionnaireId == questionnaireId
+                                                                   && x.QuestionCode == questionCode)?.QuestionId ?? "";
+
+                            var answerList = new List<BAnswer>();
+                            var answerS1List = new List<BAnswerS1>();
+                            var answerS2List = new List<BAnswerS2>();
+                            var answerS3List = new List<BAnswerS3>();
+                            var answerS4List = new List<BAnswerS4>();
+                            var answerS5List = new List<BAnswerS5>();
+                            var answerT1List = new List<BAnswerT1>();
+                            var answerT2List = new List<BAnswerT2>();
+                            var answerT3List = new List<BAnswerT3>();
+
+                            foreach (var item in testResultList)
+                            {
+                                answerList.Add(new BAnswer()
+                                {
+                                    AnswerId = item.AnswerId,
+                                    QuestionnaireDate = item.QuestionnaireDate,
+                                    QuestionnaireId = item.QuestionnaireId,
+                                    UserId = item.UserId,
+                                    LevelCode = item.LevelCode,
+                                    SuggestedCourse = item.SuggestedCourse,
+                                    Status = item.Status,
+                                    TeacherId = item.TeacherId
+                                });
+
+                                foreach (var detail in item.answerList)
+                                {
+                                    var questionId = QuestionIdOf(item.QuestionnaireId, detail.QuestionCode);
+                                    if (questionId == "")
+                                    {
+                                        continue; //问卷缺少该题型，跳过而不是写入空主键
+                                    }
+                                    switch (detail.QuestionCode)
+                                    {
+                                        case "S1":
+                                            answerS1List.Add(new BAnswerS1() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "S2":
+                                            answerS2List.Add(new BAnswerS2() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "S3":
+                                            answerS3List.Add(new BAnswerS3() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "S4":
+                                            answerS4List.Add(new BAnswerS4() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "S5":
+                                            answerS5List.Add(new BAnswerS5() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "T1":
+                                            answerT1List.Add(new BAnswerT1() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "T2":
+                                            answerT2List.Add(new BAnswerT2() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                        case "T3":
+                                            answerT3List.Add(new BAnswerT3() { AnswerId = item.AnswerId, QuestionId = questionId, StandardScore = detail.StandardScore, Remark = detail.Remark });
+                                            break;
+                                    }
+                                }
+                            }
+
                             context.BAnswers.AddRange(answerList);
                             context.BAnswerS1s.AddRange(answerS1List);
                             context.BAnswerS2s.AddRange(answerS2List);
@@ -1849,58 +2052,21 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                             context.BAnswerT2s.AddRange(answerT2List);
                             context.BAnswerT3s.AddRange(answerT3List);
                             context.BUsers.AddRange(addStudentlist);
-                            context.SaveChanges(); // 保存数据
+                            context.RAnswerImports.Add(answerImport);
+                            context.RAnswerImportDetails.AddRange(answerImportDetail);
+                            context.SaveChanges();
 
-                            transaction.Commit(); // 提交事务
+                            transaction.Commit();
                         }
                         catch (Exception ex)
                         {
-                            transaction.Rollback(); // 发生异常时回滚事务
-                            throw BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "保存导入测评结果失败");
+                            transaction.Rollback();
+                            throw BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "保存导入测评结果失败（已回滚）");
                         }
                     }
                 }
 
                 #endregion
-
-                result.Success = true;
-                result.SuccessCount = testResultList.Count;
-                result.Data = testResultList;
-
-                var answerImport = new RAnswerImport()
-                {
-                    ImportId = NewCode.Ul25Key,
-                    ImportStamp = DateHelper.GetDateString(),
-                    ImportResult = JsonConvert.SerializeObject(result),
-                    IsSuccess = result.Success,
-                    UserId = userIdentity.UserId,
-                };
-                var answerImportDetail = testResultList.Select(x => new RAnswerImportDetail()
-                {
-                    ImportId = answerImport.ImportId,
-                    AnswerId = x.AnswerId
-                });
-
-                using (var context = new AfasContext())
-                {
-                    using (var transaction = context.Database.BeginTransaction())
-                    {
-                        try
-                        {
-                            context.RAnswerImports.AddRange(answerImport);
-                            context.RAnswerImportDetails.AddRange(answerImportDetail);
-                            context.SaveChanges(); // 保存数据
-
-                            transaction.Commit(); // 提交事务
-                        }
-                        catch (Exception ex)
-                        {
-                            transaction.Rollback(); // 发生异常时回滚事务
-                            throw BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "生成导入测评结果记录失败");
-                        }
-                    }
-                }
-
             }
             else
             {
@@ -1908,35 +2074,36 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
                 result.ErrorCount = dt.AsEnumerable().Count(x => !string.IsNullOrWhiteSpace(GetString.FromObject(x["校验备注"])));
                 result.ErrorMessages = errorMessages;
 
-                //导出错误提示
-                var fileName = $"测评结果导入_错误文件_{DateHelper.GetDateStringMark2()}.xlsx";
-                result.OutputUrl = $"Excels/{fileName}";
+                //P1-1.10：真实生成"错误回执"Excel（此前后端只返回 URL，文件从未生成）
+                try
+                {
+                    var fileName = $"测评结果导入_错误文件_{DateHelper.GetDateStringMark2()}.xlsx";
+                    var directory = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "AFAS.Data", "Excels"));
+                    Directory.CreateDirectory(directory);
+                    using (var excelStream = ExcelHelper.ConvertDataTableToExcelStream(dt))
+                    using (var fileStream = File.Create(Path.Combine(directory, fileName)))
+                    {
+                        excelStream.CopyTo(fileStream);
+                    }
+                    result.OutputUrl = fileName;
+                }
+                catch (Exception ex)
+                {
+                    LogHelper.Debug("生成导入错误文件失败: ", ex.Message);
+                }
 
-                var answerImport = new RAnswerImport()
+                var failedImport = new RAnswerImport
                 {
                     ImportId = NewCode.Ul25Key,
                     ImportStamp = DateHelper.GetDateString(),
                     ImportResult = JsonConvert.SerializeObject(result),
-                    IsSuccess = result.Success,
+                    IsSuccess = false,
                     UserId = userIdentity.UserId,
                 };
                 using (var context = new AfasContext())
                 {
-                    using (var transaction = context.Database.BeginTransaction())
-                    {
-                        try
-                        {
-                            context.RAnswerImports.AddRange(answerImport);
-                            context.SaveChanges(); // 保存数据
-
-                            transaction.Commit(); // 提交事务
-                        }
-                        catch (Exception ex)
-                        {
-                            transaction.Rollback(); // 发生异常时回滚事务
-                            throw BusinessException.Get(ex).AddMessage(MethodBase.GetCurrentMethod(), "生成导入测评结果记录失败");
-                        }
-                    }
+                    context.RAnswerImports.Add(failedImport);
+                    context.SaveChanges();
                 }
             }
         }
@@ -2113,7 +2280,9 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
 
         #region 导入数据赋值
         var dayStr = DateHelper.GetDayString().Replace("-", "");
+        //P1-1.10：一次性取当天起始序号，按"有效行"递增，避免空行造成空洞与并发重复
         var currentAnswerIndex = GetInt.FromObject(NewKey.NewAnswerId(dayStr).Replace(dayStr, ""));
+        var importedRowIndex = 0;
         for (int i = 0; i < dt.Rows.Count; i++)
         {
             DataRow dr = dt.Rows[i];
@@ -2133,8 +2302,8 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
 
             var item = new AnswerModel
             {
-                AnswerId = dayStr + (currentAnswerIndex + i).ToString().PadLeft(3, '0'),
-                Status = DataStatus.DRAFT.ToString()
+                AnswerId = dayStr + (currentAnswerIndex + importedRowIndex++).ToString().PadLeft(3, '0'),
+                Status = DataStatus.ACTIVE.ToString() //P1-1.10：导入数据与在线测评一致，默认已完成
             };
 
             var versionName = GetString.FromObject(dr["测评版本"]);
@@ -2461,6 +2630,7 @@ public class QuestionnaireService : UserTokenAuthorization, IQuestionnaireServic
     /// <returns></returns>
     public void RemoveTestResult(string answerId)
     {
+        EnsureStaff("只有管理端可以删除测评结果");
         var paras = new List<Parameter>();
         try
         {

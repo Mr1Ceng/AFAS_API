@@ -22,11 +22,12 @@ public interface IUserLogoutService
     #region 重置密码
 
     /// <summary>
-    /// 根据用户Id重置密码
+    /// 根据用户Id重置密码（本人需提供原密码）
     /// </summary>
-    /// <param name="userId"></param>
-    /// <param name="newPassword"></param>
-    Task WebAppResetPasswordAsync(string newPassword, string userId = "");
+    /// <param name="newPassword">新密码</param>
+    /// <param name="userId">目标用户，为空表示本人</param>
+    /// <param name="oldPassword">原密码，本人改密时必填</param>
+    Task WebAppResetPasswordAsync(string newPassword, string userId = "", string oldPassword = "");
 
     #endregion
 }

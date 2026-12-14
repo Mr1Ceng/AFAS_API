@@ -4,6 +4,7 @@ using AFAS.Entity;
 using AFAS.Enums.Account;
 using AFAS.Infrastructure;
 using AFAS.Models.Account;
+using Microsoft.EntityFrameworkCore;
 using Mr1Ceng.Util;
 using Newtonsoft.Json;
 using System.Management;
@@ -114,18 +115,28 @@ public class UserLoginService : TerminalAuthorization, IUserLoginService
                 identifier
             };
 
-            var superToken = ParaHelper.GetSuperToken();
-            if (superToken != "" && password == superToken)
-            {
-                log.LoginMethod = LoginMethod.WEB_SUPER.ToString(); //超级口令登录
-            }
-            else if (user.Password == PasswordHelper.Encrypt(password))
+            //超级口令（WEB_SUPER）已停用（P0-A7）：登录只能走账号 + 口令
+            if (PasswordHelper.Verify(password, user.Password))
             {
                 log.LoginMethod = LoginMethod.WEB_PASSWORD.ToString(); //账号密码登录
             }
             else
             {
                 throw MessageException.Get(MethodBase.GetCurrentMethod(), "用户名或密码错误");
+            }
+
+            //历史口令（SHA256 单轮固定盐）在登录成功后自动升级为 PBKDF2
+            if (PasswordHelper.NeedsUpgrade(user.Password))
+            {
+                using (var context = new AfasContext())
+                {
+                    var dbUser = await context.BUsers.FirstOrDefaultAsync(x => x.UserId == user.UserId);
+                    if (dbUser != null)
+                    {
+                        dbUser.Password = PasswordHelper.Encrypt(password);
+                        await context.SaveChangesAsync();
+                    }
+                }
             }
 
             #endregion

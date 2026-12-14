@@ -1,4 +1,4 @@
-﻿using AFAS.Authorization;
+using AFAS.Authorization;
 using AFAS.Authorization.AuthInfos;
 using AFAS.Authorization.Enums;
 using AFAS.Entity;
@@ -32,12 +32,15 @@ public class UserService : UserTokenAuthorization, IUserService
     /// <returns></returns>
     public async Task<BUser> GetUserAsync(string userId)
     {
+        EnsureSelfOrStaff(userId);
         var user = new BUser();
         using (var context = new AfasContext())
         {
             user = await context.BUsers.FirstOrDefaultAsync(b => b.UserId == userId);
         }
-        return user ?? new BUser();
+        user ??= new BUser();
+        user.Password = ""; //P0-A9：口令哈希不出接口
+        return user;
     }
 
     /// <summary>
@@ -47,12 +50,17 @@ public class UserService : UserTokenAuthorization, IUserService
     /// <returns></returns>
     public async Task<string> SaveUserAsync(UserForm data)
     {
+        EnsureStaff();
         var user = new BUser();
         using (var context = new AfasContext())
         {
             user = await context.BUsers.FirstOrDefaultAsync(b => b.UserId == data.UserId);
             if (user == null)
             {
+                if (data.Role == RoleEnum.TEACHER.ToString() && !userIdentity.IsDeveloper)
+                {
+                    throw MessageException.Get(MethodBase.GetCurrentMethod(), "只有管理员可以新增老师");
+                }
                 user = new BUser()
                 {
                     UserId = NewCode.KeyId,
@@ -70,6 +78,11 @@ public class UserService : UserTokenAuthorization, IUserService
             }
             else
             {
+                //P0-A9：老师账号只能由开发者维护
+                if (user.Role == RoleEnum.TEACHER.ToString() && !userIdentity.IsDeveloper)
+                {
+                    throw MessageException.Get(MethodBase.GetCurrentMethod(), "只有管理员可以维护老师账号");
+                }
                 user.UserName = data.UserName;
                 user.NickName = data.NickName;
                 user.AvatarUrl = data.AvatarUrl;
@@ -92,6 +105,7 @@ public class UserService : UserTokenAuthorization, IUserService
     /// <returns></returns>
     public async Task RemoveUserAsync(string userId)
     {
+        EnsureStaff();
         var user = new BUser();
         using (var context = new AfasContext())
         {
@@ -134,6 +148,7 @@ public class UserService : UserTokenAuthorization, IUserService
     /// <returns></returns>
     public DataList<UserQueryRow> UserGridQuery(TableQueryModel<UserQueryFields> query)
     {
+        EnsureStaff();
         var paras = new List<Parameter>();
         var strsql = $@"
             SELECT
@@ -143,7 +158,6 @@ public class UserService : UserTokenAuthorization, IUserService
                 AvatarUrl,
                 Gender,
                 Age,
-                Password,
                 Account,
                 Mobile,
                 Role,

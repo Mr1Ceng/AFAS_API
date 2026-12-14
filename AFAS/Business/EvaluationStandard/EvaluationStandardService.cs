@@ -1,4 +1,4 @@
-﻿using AFAS.Authorization;
+using AFAS.Authorization;
 using AFAS.Authorization.AuthInfos;
 using AFAS.Entity;
 using AFAS.Internals;
@@ -58,6 +58,7 @@ public class EvaluationStandardService : UserTokenAuthorization, IEvaluationStan
     /// <returns></returns>
     public async Task<string> SaveEvaluationStandardAsync(EvaluationStandardForm data)
     {
+        EnsureStaff();
         var evaluationStandard = new BEvaluationStandard();
         using (var context = new AfasContext())
         {
@@ -105,6 +106,7 @@ public class EvaluationStandardService : UserTokenAuthorization, IEvaluationStan
     /// <returns></returns>
     public async Task RemoveEvaluationStandardAsync(string levelCode)
     {
+        EnsureStaff();
         var evaluationStandard = new BEvaluationStandard();
         using (var context = new AfasContext())
         {
